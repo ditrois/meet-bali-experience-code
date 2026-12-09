@@ -1,0 +1,4 @@
+# Synthetic local-only examples; no provider calls.
+XENDIT_SECRET_KEY="xnd_development_PLACEHOLDER"
+XENDIT_CALLBACK_TOKEN="ci_token"
+ADMIN_PASSWORD="admin123"

@@ -1,0 +1,8 @@
+# Long-lived browser caching for static media.
+# Bundled photos under /images/* are effectively immutable — they are never
+# overwritten in place (admin uploads go to R2 and are served from /img/*).
+# Without this, Workers Assets serves them as `max-age=0, must-revalidate`,
+# forcing the browser to re-validate the logo, hero, and every photo on each
+# navigation — which makes clicking links feel slow.
+/images/*
+  Cache-Control: public, max-age=31536000, immutable

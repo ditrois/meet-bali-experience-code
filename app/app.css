@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", "Playfair Display", ui-serif, Georgia, serif;
+
+  /* Brand palette — Bali jungle green + temple gold + warm cream */
+  --color-jungle-50: #f1f8f3;
+  --color-jungle-100: #ddeee1;
+  --color-jungle-200: #bcddc6;
+  --color-jungle-300: #8fc4a1;
+  --color-jungle-400: #5da377;
+  --color-jungle-500: #3a8559;
+  --color-jungle-600: #2a6a46;
+  --color-jungle-700: #22543a;
+  --color-jungle-800: #1d4330;
+  --color-jungle-900: #183829;
+
+  --color-gold-50: #fbf7ed;
+  --color-gold-100: #f5eccf;
+  --color-gold-200: #ebd79f;
+  --color-gold-300: #dfbd67;
+  --color-gold-400: #d4a23f;
+  --color-gold-500: #c4882b;
+  --color-gold-600: #a86c23;
+  --color-gold-700: #875020;
+  --color-gold-800: #714121;
+  --color-gold-900: #61371f;
+
+  --color-sand-50: #fdfbf7;
+  --color-sand-100: #f7f1e6;
+  --color-sand-200: #efe4d0;
+}
+
+html,
+body {
+  background-color: var(--color-sand-50);
+  color: var(--color-jungle-900);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
