@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect relevant changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test hosted CI safeguards
+        working-directory: ${{ github.workspace }}
+        run: node --test .github/scripts/hosted-ci.test.mjs
+      - name: Set up Ruby for workflow contract validation
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1
+        with:
+          ruby-version: '3.4'
+      - name: Keep retired issue workflows absent
+        run: |
+          ruby -ryaml -e '
+            retired = %w[add-to-project.yml issue-intake.yml issue-maintenance.yml stale-issues.yml drift-detector.yml weekly-autopost-health-audit.yml]
+            retired.each do |name|
+              abort "Retired issue workflow restored: #{name}" if File.exist?(".github/workflows/#{name}")
+            end
+            Dir[".github/workflows/*.{yml,yaml}"].each do |file|
+              source = YAML.safe_load(File.read(file), aliases: true)
+              events = source["on"] || source[true]
+              abort "Missing workflow triggers: #{file}" unless events.is_a?(Hash)
+              abort "Issue events belong to the web: #{file}" unless (events.keys & %w[issues issue_comment]).empty?
+              source.fetch("jobs").each_value do |job|
+                uses = job.fetch("uses", "")
+                abort "Retired issue reusable referenced: #{file}" if uses.match?(%r{ditrois/\.github/\.github/workflows/(add-to-project|issue-intake)\.ya?ml@})
+              end
+            end
+          '
+      - id: scope
+        uses: ditrois/.github/.github/actions/ci-scope@96de145a058876dcbab07bb74da954be410ed163
+        with:
+          mode: generic
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: Typecheck + Unit/Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run cf-typegen
+      - run: npm run typecheck
+      - name: Unit & integration tests (Vitest on Workers pool)
+        run: npm test
+      - run: npm run build
+      - run: npm audit
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Provide dev-mode secrets (placeholder = simulated payment)
+        run: |
+          printf 'XENDIT_SECRET_KEY="xnd_development_PLACEHOLDER"\nXENDIT_CALLBACK_TOKEN="ci_token"\nADMIN_PASSWORD="admin123"\n' > .dev.vars
+      - name: Run E2E (auto-starts seeded dev server)
+        run: npm run test:e2e
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs: [changes, test, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - uses: ditrois/.github/.github/actions/ci-gate@11cbc6979dfe012770b1f188bf2c6a31c7474685
+        with:
+          results: '${{ toJSON(needs) }}'
